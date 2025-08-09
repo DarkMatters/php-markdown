@@ -1,19 +1,19 @@
 <?php
-
 /**
  * Markdown Enginesis - Markdown extensions to support use with Enginesis platform functionality.
  *   add support for ~ to perform <del> tags
  *   add support for resolving local image paths
- *   add support for conference/topic/comment linking with #cc.tt.cc format or in link/a tags
- *   add support for user linking with @
+ *   add support for conference/topic/comment linking with ^cc.tt.cc format or in link/a tags
+ *   add support for user linking with @username or @{user name}
  *
  * @package   php-markdown
  * @author    jf <dev@enginesis.com>
- * @copyright 2004-2019 Michel Fortin <https://michelf.com/projects/php-markdown/>
+ * @author    Michel Fortin <michel.fortin@michelf.com>
+ * @copyright 2004-2022 Michel Fortin <https://michelf.com/projects/php-markdown/>
  * @copyright (Original Markdown) 2004-2006 John Gruber <https://daringfireball.net/projects/markdown/>
  */
 
-namespace Enginesis;
+namespace Michelf;
 
 /**
  * Markdown Enginesis Parser Class
@@ -132,8 +132,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * Constructor function. Initialize the parser object.
      * @return void
      */
-    public function __construct()
-    {
+    public function __construct() {
         // Add extra escapable characters before parent constructor
         // initialize the table.
         $this->escape_chars .= ':|';
@@ -153,7 +152,6 @@ class MarkdownEnginesis extends \Michelf\Markdown
         );
         $this->span_gamut += array(
             "doFootnotes"        => 5,
-            "doUnderline"        => 55, // @todo: was this removed in teh 2.0 version?
             "doIns"              => 56,
             "doDel"              => 56,
             "doAbbreviations"    => 70,
@@ -187,8 +185,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
     /**
      * Setting up Extra-specific variables.
      */
-    protected function setup()
-    {
+    protected function setup() {
         parent::setup();
 
         $this->footnotes = array();
@@ -201,8 +198,9 @@ class MarkdownEnginesis extends \Michelf\Markdown
         $this->footnotes_assembled = null;
 
         foreach ($this->predef_abbr as $abbr_word => $abbr_desc) {
-            if ($this->abbr_word_re)
+            if ($this->abbr_word_re) {
                 $this->abbr_word_re .= '|';
+            }
             $this->abbr_word_re .= preg_quote($abbr_word);
             $this->abbr_desciptions[$abbr_word] = trim($abbr_desc);
         }
@@ -211,14 +209,17 @@ class MarkdownEnginesis extends \Michelf\Markdown
     /**
      * Clearing Extra-specific variables.
      */
-    protected function teardown()
-    {
+    protected function teardown() {
         $this->footnotes = array();
         $this->footnotes_ordered = array();
         $this->footnotes_ref_count = array();
         $this->footnotes_numbers = array();
         $this->abbr_desciptions = array();
         $this->abbr_word_re = '';
+
+        if (! $this->omit_footnotes) {
+            $this->footnotes_assembled = null;
+        }
         parent::teardown();
     }
 
@@ -226,32 +227,28 @@ class MarkdownEnginesis extends \Michelf\Markdown
     /**
      * Extra attribute parser
      */
-
     /**
      * Expression to use to catch attributes (includes the braces)
-     * @var string
      */
-    protected $id_class_attr_catch_re = '\{((?>[ ]*[#.a-z][-_:a-zA-Z0-9=]+){1,})[ ]*\}';
+    protected string $id_class_attr_catch_re = '\{((?>[ ]*[#.a-z][-_:a-zA-Z0-9=]+){1,})[ ]*\}';
 
     /**
      * Expression to use when parsing in a context when no capture is desired
-     * @var string
      */
-    protected $id_class_attr_nocatch_re = '\{(?>[ ]*[#.a-z][-_:a-zA-Z0-9=]+){1,}[ ]*\}';
+    protected string $id_class_attr_nocatch_re = '\{(?>[ ]*[#.a-z][-_:a-zA-Z0-9=]+){1,}[ ]*\}';
 
     /**
      * Prepare a proposed href and encode it and see if it is a local relative path, if so, fix the
      * path to the set path.
-     * @param $url
+     * @param string $url
      * @return string
      */
-    protected function setImageURL($url)
-    {
-        $url = $this->encodeURLAttribute($url);
-        if (strpos($url, '//') === false && $url[0] != '/') { // URL is missing protocol and it is not an absolute path
-            $url = $this->img_prefix . $url;
+    protected function setImageURL($url) {
+        $url_clean = $this->encodeURLAttribute($url);
+        if (strpos($url_clean, '://') === false && $url_clean[0] != '/') { // URL is missing protocol and it is not an absolute path
+            $url_clean = $this->img_prefix . $url_clean;
         }
-        return $url;
+        return $url_clean;
     }
 
     /**
@@ -269,21 +266,22 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array  $classes
      * @return string
      */
-    protected function doExtraAttributes($tag_name, $attr, $defaultIdValue = null, $classes = array())
-    {
-        if (empty($attr) && !$defaultIdValue && empty($classes)) return "";
+    protected function doExtraAttributes($tag_name, $attr, $defaultIdValue = null, $classes = array()) {
+        if (empty($attr) && !$defaultIdValue && empty($classes)) {
+            return "";
+        }
 
         // Split on components
-        preg_match_all('/[#.a-z][-_:a-zA-Z0-9=]+/', $attr, $matches);
+        preg_match_all('/[#.a-z][-_:a-zA-Z0-9=]+/', $attr ?? '', $matches);
         $elements = $matches[0];
 
         // Handle classes and IDs (only first ID taken into account)
         $attributes = array();
         $id = false;
         foreach ($elements as $element) {
-            if ($element[0] == '.') {
+            if ($element[0] === '.') {
                 $classes[] = substr($element, 1);
-            } else if ($element[0] == '#') {
+            } else if ($element[0] === '#') {
                 if ($id === false) $id = substr($element, 1);
             } else if (strpos($element, '=') > 0) {
                 $parts = explode('=', $element, 2);
@@ -291,7 +289,9 @@ class MarkdownEnginesis extends \Michelf\Markdown
             }
         }
 
-        if (!$id) $id = $defaultIdValue;
+        if ($id === false || $id === '') {
+            $id = $defaultIdValue;
+        }
 
         // Compose attributes as string
         $attr_str = "";
@@ -313,35 +313,34 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function stripLinkDefinitions($text)
-    {
+    protected function stripLinkDefinitions($text) {
         $less_than_tab = $this->tab_width - 1;
 
         // Link defs are in the form: ^[id]: url "optional title"
         $text = preg_replace_callback(
             '{
-                            ^[ ]{0,' . $less_than_tab . '}\[(.+)\][ ]?:	# id = $1
-                              [ ]*
-                              \n?				# maybe *one* newline
-                              [ ]*
-                            (?:
-                              <(.+?)>			# url = $2
-                            |
-                              (\S+?)			# url = $3
-                            )
-                              [ ]*
-                              \n?				# maybe one newline
-                              [ ]*
-                            (?:
-                                (?<=\s)			# lookbehind for whitespace
-                                ["(]
-                                (.*?)			# title = $4
-                                [")]
-                                [ ]*
-                            )?	# title is optional
-                    (?:[ ]* ' . $this->id_class_attr_catch_re . ' )?  # $5 = extra id & class attr
-                            (?:\n+|\Z)
-            }xm',
+							^[ ]{0,' . $less_than_tab . '}\[(.+)\][ ]?:	# id = $1
+							  [ ]*
+							  \n?				# maybe *one* newline
+							  [ ]*
+							(?:
+							  <(.+?)>			# url = $2
+							|
+							  (\S+?)			# url = $3
+							)
+							  [ ]*
+							  \n?				# maybe one newline
+							  [ ]*
+							(?:
+								(?<=\s)			# lookbehind for whitespace
+								["(]
+								(.*?)			# title = $4
+								[")]
+								[ ]*
+							)?	# title is optional
+					(?:[ ]* ' . $this->id_class_attr_catch_re . ' )?  # $5 = extra id & class attr
+							(?:\n+|\Z)
+			}xm',
             array($this, '_stripLinkDefinitions_callback'),
             $text
         );
@@ -353,8 +352,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _stripLinkDefinitions_callback($matches)
-    {
+    protected function _stripLinkDefinitions_callback($matches) {
         $link_id = strtolower($matches[1]);
         $url = $matches[2] == '' ? $matches[3] : $matches[2];
         $this->urls[$link_id] = $url;
@@ -367,37 +365,31 @@ class MarkdownEnginesis extends \Michelf\Markdown
     /**
      * HTML block parser
      */
-
     /**
      * Tags that are always treated as block tags
-     * @var string
      */
-    protected $block_tags_re = 'p|div|h[1-6]|blockquote|pre|table|dl|ol|ul|address|form|fieldset|iframe|hr|legend|article|section|nav|aside|hgroup|header|footer|figcaption|figure';
+    protected string $block_tags_re = 'p|div|h[1-6]|blockquote|pre|table|dl|ol|ul|address|form|fieldset|iframe|hr|legend|article|section|nav|aside|hgroup|header|footer|figcaption|figure|details|summary';
 
     /**
      * Tags treated as block tags only if the opening tag is alone on its line
-     * @var string
      */
-    protected $context_block_tags_re = 'script|noscript|style|ins|del|iframe|object|source|track|param|math|svg|canvas|audio|video';
+    protected string $context_block_tags_re = 'script|noscript|style|ins|del|iframe|object|source|track|param|math|svg|canvas|audio|video';
 
     /**
      * Tags where markdown="1" default to span mode:
-     * @var string
      */
-    protected $contain_span_tags_re = 'p|h[1-6]|li|dd|dt|td|th|legend|address';
+    protected string $contain_span_tags_re = 'p|h[1-6]|li|dd|dt|td|th|legend|address';
 
     /**
      * Tags which must not have their contents modified, no matter where
      * they appear
-     * @var string
      */
-    protected $clean_tags_re = 'script|style|math|svg';
+    protected string $clean_tags_re = 'script|style|math|svg';
 
     /**
      * Tags that do not need to be closed.
-     * @var string
      */
-    protected $auto_close_tags_re = 'hr|img|param|source|track';
+    protected string $auto_close_tags_re = 'hr|img|param|source|track';
 
     /**
      * Hashify HTML Blocks and "clean tags".
@@ -416,8 +408,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function hashHTMLBlocks($text)
-    {
+    protected function hashHTMLBlocks($text) {
         if ($this->no_markup) {
             return $text;
         }
@@ -472,64 +463,64 @@ class MarkdownEnginesis extends \Michelf\Markdown
         $newline_before_re = '/(?:^\n?|\n\n)*$/';
         $newline_after_re =
             '{
-                ^						# Start of text following the tag.
-                (?>[ ]*<!--.*?-->)?		# Optional comment.
-                [ ]*\n					# Must be followed by newline.
-            }xs';
+				^						# Start of text following the tag.
+				(?>[ ]*<!--.*?-->)?		# Optional comment.
+				[ ]*\n					# Must be followed by newline.
+			}xs';
 
         // Regex to match any tag.
         $block_tag_re =
             '{
-                (					# $2: Capture whole tag.
-                    </?					# Any opening or closing tag.
-                        (?>				# Tag name.
-                            ' . $this->block_tags_re . '			|
-                            ' . $this->context_block_tags_re . '	|
-                            ' . $this->clean_tags_re . '        	|
-                            (?!\s)' . $enclosing_tag_re . '
-                        )
-                        (?:
-                            (?=[\s"\'/a-zA-Z0-9])	# Allowed characters after tag name.
-                            (?>
-                                ".*?"		|	# Double quotes (can contain `>`)
-                                \'.*?\'   	|	# Single quotes (can contain `>`)
-                                .+?				# Anything but quotes and `>`.
-                            )*?
-                        )?
-                    >					# End of tag.
-                |
-                    <!--    .*?     -->	# HTML Comment
-                |
-                    <\?.*?\?> | <%.*?%>	# Processing instruction
-                |
-                    <!\[CDATA\[.*?\]\]>	# CData Block
-                ' . (!$span ? ' # If not in span.
-                |
-                    # Indented code block
-                    (?: ^[ ]*\n | ^ | \n[ ]*\n )
-                    [ ]{' . ($indent + 4) . '}[^\n]* \n
-                    (?>
-                        (?: [ ]{' . ($indent + 4) . '}[^\n]* | [ ]* ) \n
-                    )*
-                |
-                    # Fenced code block marker
-                    (?<= ^ | \n )
-                    [ ]{0,' . ($indent + 3) . '}(?:~{3,}|`{3,})
-                    [ ]*
-                    (?: \.?[-_:a-zA-Z0-9]+ )? # standalone class name
-                    [ ]*
-                    (?: ' . $this->id_class_attr_nocatch_re . ' )? # extra attributes
-                    [ ]*
-                    (?= \n )
-                ' : '') . ' # End (if not is span).
-                |
-                    # Code span marker
-                    # Note, this regex needs to go after backtick fenced
-                    # code blocks but it should also be kept outside of the
-                    # "if not in span" condition adding backticks to the parser
-                    `+
-                )
-            }xs';
+				(					# $2: Capture whole tag.
+					</?					# Any opening or closing tag.
+						(?>				# Tag name.
+							' . $this->block_tags_re . '			|
+							' . $this->context_block_tags_re . '	|
+							' . $this->clean_tags_re . '        	|
+							(?!\s)' . $enclosing_tag_re . '
+						)
+						(?:
+							(?=[\s"\'/a-zA-Z0-9])	# Allowed characters after tag name.
+							(?>
+								".*?"		|	# Double quotes (can contain `>`)
+								\'.*?\'   	|	# Single quotes (can contain `>`)
+								.+?				# Anything but quotes and `>`.
+							)*?
+						)?
+					>					# End of tag.
+				|
+					<!--    .*?     -->	# HTML Comment
+				|
+					<\?.*?\?> | <%.*?%>	# Processing instruction
+				|
+					<!\[CDATA\[.*?\]\]>	# CData Block
+				' . (!$span ? ' # If not in span.
+				|
+					# Indented code block
+					(?: ^[ ]*\n | ^ | \n[ ]*\n )
+					[ ]{' . ($indent + 4) . '}[^\n]* \n
+					(?>
+						(?: [ ]{' . ($indent + 4) . '}[^\n]* | [ ]* ) \n
+					)*
+				|
+					# Fenced code block marker
+					(?<= ^ | \n )
+					[ ]{0,' . ($indent + 3) . '}(?:~{3,}|`{3,})
+					[ ]*
+					(?: \.?[-_:a-zA-Z0-9]+ )? # standalone class name
+					[ ]*
+					(?: ' . $this->id_class_attr_nocatch_re . ' )? # extra attributes
+					[ ]*
+					(?= \n )
+				' : '') . ' # End (if not is span).
+				|
+					# Code span marker
+					# Note, this regex needs to go after backtick fenced
+					# code blocks but it should also be kept outside of the
+					# "if not in span" condition adding backticks to the parser
+					`+
+				)
+			}xs';
 
 
         $depth = 0;        // Current depth inside the tag tree.
@@ -560,14 +551,13 @@ class MarkdownEnginesis extends \Michelf\Markdown
             $parsed .= $parts[0]; // Text before current tag.
 
             // If end of $text has been reached. Stop loop.
-            if (count($parts) < 3) {
+            if ($parts === false || count($parts) < 3) {
                 $text = "";
                 break;
             }
 
             $tag  = $parts[1]; // Tag to handle.
             $text = $parts[2]; // Remaining text after current tag.
-            $tag_re = preg_quote($tag); // For use in a regular expression.
 
             // Check for: Fenced code block marker.
             // Note: need to recheck the whole tag to disambiguate backtick
@@ -590,14 +580,14 @@ class MarkdownEnginesis extends \Michelf\Markdown
                 }
             }
             // Check for: Indented code block.
-            else if ($tag[0] == "\n" || $tag[0] == " ") {
+            else if ($tag[0] === "\n" || $tag[0] === " ") {
                 // Indented code block: pass it unchanged, will be handled
                 // later.
                 $parsed .= $tag;
             }
             // Check for: Code span marker
             // Note: need to check this after backtick fenced code blocks
-            else if ($tag[0] == "`") {
+            else if ($tag[0] === "`") {
                 // Find corresponding end marker.
                 $tag_re = preg_quote($tag);
                 if (preg_match(
@@ -633,7 +623,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
             //            HTML Comments, processing instructions.
             else if (
                 preg_match('{^<(?:' . $this->clean_tags_re . ')\b}', $tag) ||
-                $tag[1] == '!' || $tag[1] == '?'
+                $tag[1] === '!' || $tag[1] === '?'
             ) {
                 // Need to parse tag and following text using the HTML parser.
                 // (don't check for markdown attribute)
@@ -649,11 +639,12 @@ class MarkdownEnginesis extends \Michelf\Markdown
                 preg_match('{^</?(?:' . $enclosing_tag_re . ')\b}', $tag)
             ) {
                 // Increase/decrease nested tag count.
-                if ($tag[1] == '/') {
+                if ($tag[1] === '/') {
                     $depth--;
-                } elseif ($tag[strlen($tag) - 2] != '/') {
+                } else if ($tag[strlen($tag) - 2] !== '/') {
                     $depth++;
                 }
+
                 if ($depth < 0) {
                     // Going out of parent element. Clean up and break so we
                     // return to the calling function.
@@ -665,6 +656,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
             } else {
                 $parsed .= $tag;
             }
+            // @phpstan-ignore-next-line
         } while ($depth >= 0);
 
         return array($parsed, $text);
@@ -681,57 +673,57 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * Returns an array of that form: ( processed text , remaining text )
      * @param  string $text
      * @param  string $hash_method
-     * @param  string $md_attr
+     * @param  bool $md_attr Handle `markdown="1"` attribute
      * @return array
      */
-    protected function _hashHTMLBlocks_inHTML($text, $hash_method, $md_attr)
-    {
+    protected function _hashHTMLBlocks_inHTML($text, $hash_method, $md_attr) {
         if ($text === '') return array('', '');
 
         // Regex to match `markdown` attribute inside of a tag.
         $markdown_attr_re = '
-            {
-                \s*			# Eat whitespace before the `markdown` attribute
-                markdown
-                \s*=\s*
-                (?>
-                    (["\'])		# $1: quote delimiter
-                    (.*?)		# $2: attribute value
-                    \1			# matching delimiter
-                |
-                    ([^\s>]*)	# $3: unquoted attribute value
-                )
-                ()				# $4: make $3 always defined (avoid warnings)
-            }xs';
+			{
+				\s*			# Eat whitespace before the `markdown` attribute
+				markdown
+				\s*=\s*
+				(?>
+					(["\'])		# $1: quote delimiter
+					(.*?)		# $2: attribute value
+					\1			# matching delimiter
+				|
+					([^\s>]*)	# $3: unquoted attribute value
+				)
+				()				# $4: make $3 always defined (avoid warnings)
+			}xs';
 
         // Regex to match any tag.
         $tag_re = '{
-                (					# $2: Capture whole tag.
-                    </?					# Any opening or closing tag.
-                        [\w:$]+			# Tag name.
-                        (?:
-                            (?=[\s"\'/a-zA-Z0-9])	# Allowed characters after tag name.
-                            (?>
-                                ".*?"		|	# Double quotes (can contain `>`)
-                                \'.*?\'   	|	# Single quotes (can contain `>`)
-                                .+?				# Anything but quotes and `>`.
-                            )*?
-                        )?
-                    >					# End of tag.
-                |
-                    <!--    .*?     -->	# HTML Comment
-                |
-                    <\?.*?\?> | <%.*?%>	# Processing instruction
-                |
-                    <!\[CDATA\[.*?\]\]>	# CData Block
-                )
-            }xs';
+				(					# $2: Capture whole tag.
+					</?					# Any opening or closing tag.
+						[\w:$]+			# Tag name.
+						(?:
+							(?=[\s"\'/a-zA-Z0-9])	# Allowed characters after tag name.
+							(?>
+								".*?"		|	# Double quotes (can contain `>`)
+								\'.*?\'   	|	# Single quotes (can contain `>`)
+								.+?				# Anything but quotes and `>`.
+							)*?
+						)?
+					>					# End of tag.
+				|
+					<!--    .*?     -->	# HTML Comment
+				|
+					<\?.*?\?> | <%.*?%>	# Processing instruction
+				|
+					<!\[CDATA\[.*?\]\]>	# CData Block
+				)
+			}xs';
 
         $original_text = $text;        // Save original text in case of faliure.
 
         $depth        = 0;    // Current depth inside the tag tree.
         $block_text    = "";    // Temporary text holder for current text.
         $parsed        = "";    // Parsed text that will be returned.
+        $base_tag_name_re = '';
 
         // Get the name of the starting tag.
         // (This pattern makes $base_tag_name_re safe without quoting.)
@@ -746,7 +738,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
             // by the pattern.
             $parts = preg_split($tag_re, $text, 2, PREG_SPLIT_DELIM_CAPTURE);
 
-            if (count($parts) < 3) {
+            if ($parts === false || count($parts) < 3) {
                 // End of $text reached with unbalenced tag(s).
                 // In that case, we return original text unchanged and pass the
                 // first character as filtered to prevent an infinite loop in the
@@ -762,7 +754,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
             //			 Comments and Processing Instructions.
             if (
                 preg_match('{^</?(?:' . $this->auto_close_tags_re . ')\b}', $tag) ||
-                $tag[1] == '!' || $tag[1] == '?'
+                $tag[1] === '!' || $tag[1] === '?'
             ) {
                 // Just add the tag to the block as if it was text.
                 $block_text .= $tag;
@@ -770,9 +762,9 @@ class MarkdownEnginesis extends \Michelf\Markdown
                 // Increase/decrease nested tag count. Only do so if
                 // the tag's name match base tag's.
                 if (preg_match('{^</?' . $base_tag_name_re . '\b}', $tag)) {
-                    if ($tag[1] == '/') {
+                    if ($tag[1] === '/') {
                         $depth--;
-                    } else if ($tag[strlen($tag) - 2] != '/') {
+                    } else if ($tag[strlen($tag) - 2] !== '/') {
                         $depth++;
                     }
                 }
@@ -827,8 +819,11 @@ class MarkdownEnginesis extends \Michelf\Markdown
                     }
 
                     // Append tag content to parsed text.
-                    if (!$span_mode)    $parsed .= "\n\n$block_text\n\n";
-                    else                $parsed .= "$block_text";
+                    if (!$span_mode) {
+                        $parsed .= "\n\n$block_text\n\n";
+                    } else {
+                        $parsed .= (string) $block_text;
+                    }
 
                     // Start over with a new block.
                     $block_text = "";
@@ -844,13 +839,12 @@ class MarkdownEnginesis extends \Michelf\Markdown
 
     /**
      * Called whenever a tag must be hashed when a function inserts a "clean" tag
-     * in $text, it passes through this function and is automaticaly escaped,
+     * in $text, it passes through this function and is automatically escaped,
      * blocking invalid nested overlap.
      * @param  string $text
      * @return string
      */
-    protected function hashClean($text)
-    {
+    protected function hashClean($text) {
         return $this->hashPart($text, 'C');
     }
 
@@ -859,8 +853,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doAnchors($text)
-    {
+    protected function doAnchors($text) {
         if ($this->in_anchor) {
             return $text;
         }
@@ -869,19 +862,19 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // First, handle reference-style links: [link text] [id]
         $text = preg_replace_callback(
             '{
-            (					# wrap whole match in $1
-              \[
-                (' . $this->nested_brackets_re . ')	# link text = $2
-              \]
+			(					# wrap whole match in $1
+			  \[
+				(' . $this->nested_brackets_re . ')	# link text = $2
+			  \]
 
-              [ ]?				# one optional space
-              (?:\n[ ]*)?		# one optional newline followed by spaces
+			  [ ]?				# one optional space
+			  (?:\n[ ]*)?		# one optional newline followed by spaces
 
-              \[
-                (.*?)		# id = $3
-              \]
-            )
-            }xs',
+			  \[
+				(.*?)		# id = $3
+			  \]
+			)
+			}xs',
             array($this, '_doAnchors_reference_callback'),
             $text
         );
@@ -889,28 +882,28 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // Next, inline-style links: [link text](url "optional title")
         $text = preg_replace_callback(
             '{
-            (				# wrap whole match in $1
-              \[
-                (' . $this->nested_brackets_re . ')	# link text = $2
-              \]
-              \(			# literal paren
-                [ \n]*
-                (?:
-                    <(.+?)>	# href = $3
-                |
-                    (' . $this->nested_url_parenthesis_re . ')	# href = $4
-                )
-                [ \n]*
-                (			# $5
-                  ([\'"])	# quote char = $6
-                  (.*?)		# Title = $7
-                  \6		# matching quote
-                  [ \n]*	# ignore any spaces/tabs between closing quote and )
-                )?			# title is optional
-              \)
-              (?:[ ]? ' . $this->id_class_attr_catch_re . ' )?	 # $8 = id/class attributes
-            )
-            }xs',
+			(				# wrap whole match in $1
+			  \[
+				(' . $this->nested_brackets_re . ')	# link text = $2
+			  \]
+			  \(			# literal paren
+				[ \n]*
+				(?:
+					<(.+?)>	# href = $3
+				|
+					(' . $this->nested_url_parenthesis_re . ')	# href = $4
+				)
+				[ \n]*
+				(			# $5
+				  ([\'"])	# quote char = $6
+				  (.*?)		# Title = $7
+				  \6		# matching quote
+				  [ \n]*	# ignore any spaces/tabs between closing quote and )
+				)?			# title is optional
+			  \)
+			  (?:[ ]? ' . $this->id_class_attr_catch_re . ' )?	 # $8 = id/class attributes
+			)
+			}xs',
             array($this, '_doAnchors_inline_callback'),
             $text
         );
@@ -920,12 +913,12 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // or [link text](/foo)
         $text = preg_replace_callback(
             '{
-            (					# wrap whole match in $1
-              \[
-                ([^\[\]]+)		# link text = $2; can\'t contain [ or ]
-              \]
-            )
-            }xs',
+			(					# wrap whole match in $1
+			  \[
+				([^\[\]]+)		# link text = $2; can\'t contain [ or ]
+			  \]
+			)
+			}xs',
             array($this, '_doAnchors_reference_callback'),
             $text
         );
@@ -939,8 +932,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doAnchors_reference_callback($matches)
-    {
+    protected function _doAnchors_reference_callback($matches) {
         $whole_match =  $matches[1];
         $link_text   =  $matches[2];
         $link_id     = &$matches[3];
@@ -981,24 +973,23 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doAnchors_inline_callback($matches)
-    {
-        $whole_match    =  $matches[1];
+    protected function _doAnchors_inline_callback($matches) {
         $link_text        =  $this->runSpanGamut($matches[2]);
-        $url            =  $matches[3] == '' ? $matches[4] : $matches[3];
+        $url            =  $matches[3] === '' ? $matches[4] : $matches[3];
+        $title_quote        = &$matches[6];
         $title            = &$matches[7];
         $attr  = $this->doExtraAttributes("a", $dummy = &$matches[8]);
 
         // if the URL was of the form <s p a c e s> it got caught by the HTML
         // tag parser and hashed. Need to reverse the process before using the URL.
         $unhashed = $this->unhash($url);
-        if ($unhashed != $url)
+        if ($unhashed !== $url)
             $url = preg_replace('/^<(.*)>$/', '\1', $unhashed);
 
         $url = $this->encodeURLAttribute($url);
 
         $result = "<a href=\"$url\"";
-        if (isset($title)) {
+        if (isset($title) && $title_quote) {
             $title = $this->encodeAttribute($title);
             $result .=  " title=\"$title\"";
         }
@@ -1015,25 +1006,24 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doImages($text)
-    {
+    protected function doImages($text) {
         // First, handle reference-style labeled images: ![alt text][id]
         $text = preg_replace_callback(
             '{
-            (				# wrap whole match in $1
-              !\[
-                (' . $this->nested_brackets_re . ')		# alt text = $2
-              \]
+			(				# wrap whole match in $1
+			  !\[
+				(' . $this->nested_brackets_re . ')		# alt text = $2
+			  \]
 
-              [ ]?				# one optional space
-              (?:\n[ ]*)?		# one optional newline followed by spaces
+			  [ ]?				# one optional space
+			  (?:\n[ ]*)?		# one optional newline followed by spaces
 
-              \[
-                (.*?)		# id = $3
-              \]
+			  \[
+				(.*?)		# id = $3
+			  \]
 
-            )
-            }xs',
+			)
+			}xs',
             array($this, '_doImages_reference_callback'),
             $text
         );
@@ -1042,29 +1032,29 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // Don't forget: encode * and _
         $text = preg_replace_callback(
             '{
-            (				# wrap whole match in $1
-              !\[
-                (' . $this->nested_brackets_re . ')		# alt text = $2
-              \]
-              \s?			# One optional whitespace character
-              \(			# literal paren
-                [ \n]*
-                (?:
-                    <(\S*)>	# src url = $3
-                |
-                    (' . $this->nested_url_parenthesis_re . ')	# src url = $4
-                )
-                [ \n]*
-                (			# $5
-                  ([\'"])	# quote char = $6
-                  (.*?)		# title = $7
-                  \6		# matching quote
-                  [ \n]*
-                )?			# title is optional
-              \)
-              (?:[ ]? ' . $this->id_class_attr_catch_re . ' )?	 # $8 = id/class attributes
-            )
-            }xs',
+			(				# wrap whole match in $1
+			  !\[
+				(' . $this->nested_brackets_re . ')		# alt text = $2
+			  \]
+			  \s?			# One optional whitespace character
+			  \(			# literal paren
+				[ \n]*
+				(?:
+					<(\S*)>	# src url = $3
+				|
+					(' . $this->nested_url_parenthesis_re . ')	# src url = $4
+				)
+				[ \n]*
+				(			# $5
+				  ([\'"])	# quote char = $6
+				  (.*?)		# title = $7
+				  \6		# matching quote
+				  [ \n]*
+				)?			# title is optional
+			  \)
+			  (?:[ ]? ' . $this->id_class_attr_catch_re . ' )?	 # $8 = id/class attributes
+			)
+			}xs',
             array($this, '_doImages_inline_callback'),
             $text
         );
@@ -1077,15 +1067,15 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doImages_reference_callback($matches)
-    {
+    protected function _doImages_reference_callback($matches) {
         $whole_match = $matches[1];
         $alt_text    = $matches[2];
         $link_id     = strtolower($matches[3]);
 
-        if ($link_id == "") {
+        if ($link_id === "") {
             $link_id = strtolower($alt_text); // for shortcut links like ![this][].
         }
+
         $alt_text = $this->encodeAttribute($alt_text);
         if (isset($this->urls[$link_id])) {
             $url = $this->setImageURL($this->urls[$link_id]);
@@ -1104,6 +1094,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
             // If there's no such link ID, leave intact:
             $result = $whole_match;
         }
+
         return $result;
     }
 
@@ -1112,18 +1103,17 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doImages_inline_callback($matches)
-    {
-        $whole_match    = $matches[1];
-        $alt_text        = $matches[2];
-        $url            = $matches[3] == '' ? $matches[4] : $matches[3];
-        $title            = &$matches[7];
+    protected function _doImages_inline_callback($matches) {
+        $alt_text       = $matches[2];
+        $url            = $matches[3] === '' ? $matches[4] : $matches[3];
+        $title_quote    = &$matches[6];
+        $title          = &$matches[7];
         $attr  = $this->doExtraAttributes("img", $dummy = &$matches[8]);
 
         $alt_text = $this->encodeAttribute($alt_text);
         $url = $this->setImageURL($url);
         $result = "<img src=\"$url\" alt=\"$alt_text\"";
-        if (isset($title)) {
+        if (isset($title) && $title_quote) {
             $title = $this->encodeAttribute($title);
             $result .=  " title=\"$title\""; // $title already quoted
         }
@@ -1138,8 +1128,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doHeaders($text)
-    {
+    protected function doHeaders($text) {
         // Setext-style headers:
         //  Header 1  {#header1}
         //	  ========
@@ -1149,10 +1138,10 @@ class MarkdownEnginesis extends \Michelf\Markdown
         //
         $text = preg_replace_callback(
             '{
-                (^.+?)								# $1: Header text
-                (?:[ ]+ ' . $this->id_class_attr_catch_re . ' )?	 # $3 = id/class attributes
-                [ ]*\n(=+|-+)[ ]*\n+				# $3: Header footer
-            }mx',
+				(^.+?)								# $1: Header text
+				(?:[ ]+ ' . $this->id_class_attr_catch_re . ' )?	 # $3 = id/class attributes
+				[ ]*\n(=+|-+)[ ]*\n+				# $3: Header footer
+			}mx',
             array($this, '_doHeaders_callback_setext'),
             $text
         );
@@ -1166,15 +1155,15 @@ class MarkdownEnginesis extends \Michelf\Markdown
         //
         $text = preg_replace_callback(
             '{
-                ^(\#{1,6})	# $1 = string of #\'s
-                [ ]' . ($this->hashtag_protection ? '+' : '*') . '
-                (.+?)		# $2 = Header text
-                [ ]*
-                \#*			# optional closing #\'s (not counted)
-                (?:[ ]+ ' . $this->id_class_attr_catch_re . ' )?	 # $3 = id/class attributes
-                [ ]*
-                \n+
-            }xm',
+				^(\#{1,6})	# $1 = string of #\'s
+				[ ]' . ($this->hashtag_protection ? '+' : '*') . '
+				(.+?)		# $2 = Header text
+				[ ]*
+				\#*			# optional closing #\'s (not counted)
+				(?:[ ]+ ' . $this->id_class_attr_catch_re . ' )?	 # $3 = id/class attributes
+				[ ]*
+				\n+
+			}xm',
             array($this, '_doHeaders_callback_atx'),
             $text
         );
@@ -1187,13 +1176,12 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doHeaders_callback_setext($matches)
-    {
-        if ($matches[3] == '-' && preg_match('{^- }', $matches[1])) {
+    protected function _doHeaders_callback_setext($matches) {
+        if ($matches[3] === '-' && preg_match('{^- }', $matches[1])) {
             return $matches[0];
         }
 
-        $level = $matches[3][0] == '=' ? 1 : 2;
+        $level = $matches[3][0] === '=' ? 1 : 2;
 
         $defaultId = is_callable($this->header_id_func) ? call_user_func($this->header_id_func, $matches[1]) : null;
 
@@ -1207,8 +1195,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doHeaders_callback_atx($matches)
-    {
+    protected function _doHeaders_callback_atx($matches) {
         $level = strlen($matches[1]);
 
         $defaultId = is_callable($this->header_id_func) ? call_user_func($this->header_id_func, $matches[2]) : null;
@@ -1222,8 +1209,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doTables($text)
-    {
+    protected function doTables($text) {
         $less_than_tab = $this->tab_width - 1;
         // Find tables with leading pipe.
         //
@@ -1233,23 +1219,24 @@ class MarkdownEnginesis extends \Michelf\Markdown
         //	| Cell 3   | Cell 4
         $text = preg_replace_callback(
             '
-            {
-                ^							# Start of a line
-                [ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
-                [|]							# Optional leading pipe (present)
-                (.+) \n						# $1: Header row (at least one pipe)
+			{
+				^							# Start of a line
+				[ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
+				[|]							# Optional leading pipe (present)
+				(.+) \n						# $1: Header row (at least one pipe)
 
-                [ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
-                [|] ([ ]*[-:]+[-| :]*) \n	# $2: Header underline
+				[ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
+				[|] ([ ]*[-:]+[-| :]*) \n	# $2: Header underline
 
-                (							# $3: Cells
-                    (?>
-                        [ ]*				# Allowed whitespace.
-                        [|] .* \n			# Row content.
-                    )*
-                )
-                (?=\n|\Z)					# Stop at final double newline.
-            }xm',
+				(							# $3: Cells
+					(?>
+						[ ]*				# Allowed whitespace.
+						[|] .* \n			# Row content.
+					)*
+				)
+				(' . $this->id_class_attr_catch_re . ')?	 # $4 = id/class attributes
+				(?=\n|\Z)					# Stop at final double newline.
+			}xm',
             array($this, '_doTable_leadingPipe_callback'),
             $text
         );
@@ -1262,21 +1249,22 @@ class MarkdownEnginesis extends \Michelf\Markdown
         //	Cell 3   | Cell 4
         $text = preg_replace_callback(
             '
-            {
-                ^							# Start of a line
-                [ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
-                (\S.*[|].*) \n				# $1: Header row (at least one pipe)
+			{
+				^							# Start of a line
+				[ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
+				(\S.*[|].*) \n				# $1: Header row (at least one pipe)
 
-                [ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
-                ([-:]+[ ]*[|][-| :]*) \n	# $2: Header underline
+				[ ]{0,' . $less_than_tab . '}	# Allowed whitespace.
+				([-:]+[ ]*[|][-| :]*) \n	# $2: Header underline
 
-                (							# $3: Cells
-                    (?>
-                        .* [|] .* \n		# Row content
-                    )*
-                )
-                (?=\n|\Z)					# Stop at final double newline.
-            }xm',
+				(							# $3: Cells
+					(?>
+						.* [|] .* \n		# Row content
+					)*
+				)
+				(' . $this->id_class_attr_catch_re . ')?	 # $4 = id/class attributes
+				(?=\n|\Z)					# Stop at final double newline.
+			}xm',
             array($this, '_DoTable_callback'),
             $text
         );
@@ -1289,15 +1277,15 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doTable_leadingPipe_callback($matches)
-    {
-        $head        = $matches[1];
-        $underline    = $matches[2];
+    protected function _doTable_leadingPipe_callback($matches) {
+        $head       = $matches[1];
+        $underline  = $matches[2];
         $content    = $matches[3];
+        $id_class   = $matches[4] ?? null;
 
         $content    = preg_replace('/^ *[|]/m', '', $content);
 
-        return $this->_doTable_callback(array($matches[0], $head, $underline, $content));
+        return $this->_doTable_callback(array($matches[0], $head, $underline, $content, $id_class));
     }
 
     /**
@@ -1305,8 +1293,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $alignname
      * @return string
      */
-    protected function _doTable_makeAlignAttr($alignname)
-    {
+    protected function _doTable_makeAlignAttr($alignname) {
         if (empty($this->table_align_class_tmpl)) {
             return " align=\"$alignname\"";
         }
@@ -1316,15 +1303,16 @@ class MarkdownEnginesis extends \Michelf\Markdown
     }
 
     /**
-     * Calback for processing tables
+     * Callback for processing tables
      * @param  array $matches
      * @return string
      */
-    protected function _doTable_callback($matches)
-    {
-        $head        = $matches[1];
-        $underline    = $matches[2];
-        $content    = $matches[3];
+    protected function _doTable_callback($matches) {
+        $head      = $matches[1];
+        $underline = $matches[2];
+        $content   = $matches[3];
+        $id_class  = $matches[4] ?? null;
+        $attr      = [];
 
         // Remove any tailing pipes for each line.
         $head        = preg_replace('/[|] *$/m', '', $head);
@@ -1352,11 +1340,13 @@ class MarkdownEnginesis extends \Michelf\Markdown
         $attr       = array_pad($attr, $col_count, '');
 
         // Write column headers.
-        $text = "<table>\n";
+        $table_attr_str = $this->doExtraAttributes('table', $id_class, null, []);
+        $text = "<table$table_attr_str>\n";
         $text .= "<thead>\n";
         $text .= "<tr>\n";
-        foreach ($headers as $n => $header)
+        foreach ($headers as $n => $header) {
             $text .= "  <th$attr[$n]>" . $this->runSpanGamut(trim($header)) . "</th>\n";
+        }
         $text .= "</tr>\n";
         $text .= "</thead>\n";
 
@@ -1374,8 +1364,9 @@ class MarkdownEnginesis extends \Michelf\Markdown
             $row_cells = array_pad($row_cells, $col_count, '');
 
             $text .= "<tr>\n";
-            foreach ($row_cells as $n => $cell)
+            foreach ($row_cells as $n => $cell) {
                 $text .= "  <td$attr[$n]>" . $this->runSpanGamut(trim($cell)) . "</td>\n";
+            }
             $text .= "</tr>\n";
         }
         $text .= "</tbody>\n";
@@ -1384,48 +1375,48 @@ class MarkdownEnginesis extends \Michelf\Markdown
         return $this->hashBlock($text) . "\n";
     }
 
+
     /**
      * Form HTML definition lists.
      * @param  string $text
      * @return string
      */
-    protected function doDefLists($text)
-    {
+    protected function doDefLists($text) {
         $less_than_tab = $this->tab_width - 1;
 
         // Re-usable pattern to match any entire dl list:
         $whole_list_re = '(?>
-            (								# $1 = whole list
-              (								# $2
-                [ ]{0,' . $less_than_tab . '}
-                ((?>.*\S.*\n)+)				# $3 = defined term
-                \n?
-                [ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
-              )
-              (?s:.+?)
-              (								# $4
-                  \z
-                |
-                  \n{2,}
-                  (?=\S)
-                  (?!						# Negative lookahead for another term
-                    [ ]{0,' . $less_than_tab . '}
-                    (?: \S.*\n )+?			# defined term
-                    \n?
-                    [ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
-                  )
-                  (?!						# Negative lookahead for another definition
-                    [ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
-                  )
-              )
-            )
-        )'; // mx
+			(								# $1 = whole list
+			  (								# $2
+				[ ]{0,' . $less_than_tab . '}
+				((?>.*\S.*\n)+)				# $3 = defined term
+				\n?
+				[ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
+			  )
+			  (?s:.+?)
+			  (								# $4
+				  \z
+				|
+				  \n{2,}
+				  (?=\S)
+				  (?!						# Negative lookahead for another term
+					[ ]{0,' . $less_than_tab . '}
+					(?: \S.*\n )+?			# defined term
+					\n?
+					[ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
+				  )
+				  (?!						# Negative lookahead for another definition
+					[ ]{0,' . $less_than_tab . '}:[ ]+ # colon starting definition
+				  )
+			  )
+			)
+		)'; // mx
 
         $text = preg_replace_callback(
             '{
-                (?>\A\n?|(?<=\n\n))
-                ' . $whole_list_re . '
-            }mx',
+				(?>\A\n?|(?<=\n\n))
+				' . $whole_list_re . '
+			}mx',
             array($this, '_doDefLists_callback'),
             $text
         );
@@ -1438,8 +1429,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doDefLists_callback($matches)
-    {
+    protected function _doDefLists_callback($matches) {
         // Re-usable patterns to match list item bullets and number markers:
         $list = $matches[1];
 
@@ -1456,8 +1446,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $list_str
      * @return string
      */
-    protected function processDefListItems($list_str)
-    {
+    protected function processDefListItems($list_str) {
 
         $less_than_tab = $this->tab_width - 1;
 
@@ -1467,16 +1456,16 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // Process definition terms.
         $list_str = preg_replace_callback(
             '{
-            (?>\A\n?|\n\n+)						# leading line
-            (									# definition terms = $1
-                [ ]{0,' . $less_than_tab . '}	# leading whitespace
-                (?!\:[ ]|[ ])					# negative lookahead for a definition
-                                                #   mark (colon) or more whitespace.
-                (?> \S.* \n)+?					# actual term (not whitespace).
-            )
-            (?=\n?[ ]{0,3}:[ ])					# lookahead for following line feed
-                                                #   with a definition mark.
-            }xm',
+			(?>\A\n?|\n\n+)						# leading line
+			(									# definition terms = $1
+				[ ]{0,' . $less_than_tab . '}	# leading whitespace
+				(?!\:[ ]|[ ])					# negative lookahead for a definition
+												#   mark (colon) or more whitespace.
+				(?> \S.* \n)+?					# actual term (not whitespace).
+			)
+			(?=\n?[ ]{0,3}:[ ])					# lookahead for following line feed
+												#   with a definition mark.
+			}xm',
             array($this, '_processDefListItems_callback_dt'),
             $list_str
         );
@@ -1484,19 +1473,19 @@ class MarkdownEnginesis extends \Michelf\Markdown
         // Process actual definitions.
         $list_str = preg_replace_callback(
             '{
-            \n(\n+)?							# leading line = $1
-            (									# marker space = $2
-                [ ]{0,' . $less_than_tab . '}	# whitespace before colon
-                \:[ ]+							# definition mark (colon)
-            )
-            ((?s:.+?))							# definition text = $3
-            (?= \n+ 							# stop at next definition mark,
-                (?:								# next term or end of text
-                    [ ]{0,' . $less_than_tab . '} \:[ ]	|
-                    <dt> | \z
-                )
-            )
-            }xm',
+			\n(\n+)?							# leading line = $1
+			(									# marker space = $2
+				[ ]{0,' . $less_than_tab . '}	# whitespace before colon
+				\:[ ]+							# definition mark (colon)
+			)
+			((?s:.+?))							# definition text = $3
+			(?= \n+ 							# stop at next definition mark,
+				(?:								# next term or end of text
+					[ ]{0,' . $less_than_tab . '} \:[ ]	|
+					<dt> | \z
+				)
+			)
+			}xm',
             array($this, '_processDefListItems_callback_dd'),
             $list_str
         );
@@ -1509,8 +1498,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _processDefListItems_callback_dt($matches)
-    {
+    protected function _processDefListItems_callback_dt($matches) {
         $terms = explode("\n", trim($matches[1]));
         $text = '';
         foreach ($terms as $term) {
@@ -1525,8 +1513,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _processDefListItems_callback_dd($matches)
-    {
+    protected function _processDefListItems_callback_dd($matches) {
         $leading_line    = $matches[1];
         $marker_space    = $matches[2];
         $def            = $matches[3];
@@ -1554,39 +1541,36 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doFencedCodeBlocks($text)
-    {
-
-        $less_than_tab = $this->tab_width;
+    protected function doFencedCodeBlocks($text) {
 
         $text = preg_replace_callback(
             '{
-                (?:\n|\A)
-                # 1: Opening marker
-                (
-                    (?:~{3,}|`{3,}) # 3 or more tildes/backticks.
-                )
-                [ ]*
-                (?:
-                    \.?([-_:a-zA-Z0-9]+) # 2: standalone class name
-                )?
-                [ ]*
-                (?:
-                    ' . $this->id_class_attr_catch_re . ' # 3: Extra attributes
-                )?
-                [ ]* \n # Whitespace and newline following marker.
+				(?:\n|\A)
+				# 1: Opening marker
+				(
+					(?:~{3,}|`{3,}) # 3 or more tildes/backticks.
+				)
+				[ ]*
+				(?:
+					\.?([-_:a-zA-Z0-9]+) # 2: standalone class name
+				)?
+				[ ]*
+				(?:
+					' . $this->id_class_attr_catch_re . ' # 3: Extra attributes
+				)?
+				[ ]* \n # Whitespace and newline following marker.
 
-                # 4: Content
-                (
-                    (?>
-                        (?!\1 [ ]* \n)	# Not a closing marker.
-                        .*\n+
-                    )+
-                )
+				# 4: Content
+				(
+					(?>
+						(?!\1 [ ]* \n)	# Not a closing marker.
+						.*\n+
+					)+
+				)
 
-                # Closing marker.
-                \1 [ ]* (?= \n )
-            }xm',
+				# Closing marker.
+				\1 [ ]* (?= \n )
+			}xm',
             array($this, '_doFencedCodeBlocks_callback'),
             $text
         );
@@ -1599,8 +1583,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doFencedCodeBlocks_callback($matches)
-    {
+    protected function _doFencedCodeBlocks_callback($matches) {
         $classname = &$matches[2];
         $attrs     = &$matches[3];
         $codeblock = $matches[4];
@@ -1618,9 +1601,10 @@ class MarkdownEnginesis extends \Michelf\Markdown
         );
 
         $classes = array();
-        if ($classname != "") {
-            if ($classname[0] == '.')
+        if ($classname !== "") {
+            if ($classname[0] === '.') {
                 $classname = substr($classname, 1);
+            }
             $classes[] = $this->code_class_prefix . $classname;
         }
         $attr_str = $this->doExtraAttributes($this->code_attr_on_pre ? "pre" : "code", $attrs, null, $classes);
@@ -1636,40 +1620,34 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doFencedCodeBlocks_newlines($matches)
-    {
+    protected function _doFencedCodeBlocks_newlines($matches) {
         return str_repeat(
             "<br$this->empty_element_suffix",
             strlen($matches[0])
         );
     }
 
-    /**
-     * Redefining emphasis markers so that emphasis by underscore does not
-     * work in the middle of a word.
-     * @var array
-     */
-    protected array $em_relist = array(
-        ''  => '(?:(?<!\*)\*(?!\*)|(?<![a-zA-Z0-9_])_(?!_))(?![\.,:;]?\s)',
-        '*' => '(?<![\s*])\*(?!\*)',
-        '_' => '(?<![\s_])_(?![a-zA-Z0-9_])',
-    );
-    protected array $strong_relist = array(
-        ''   => '(?:(?<!\*)\*\*(?!\*)|(?<![a-zA-Z0-9_])__(?!_))(?![\.,:;]?\s)',
-        '**' => '(?<![\s*])\*\*(?!\*)',
-        '__' => '(?<![\s_])__(?![a-zA-Z0-9_])',
-    );
-    protected array $em_strong_relist = array(
-        ''    => '(?:(?<!\*)\*\*\*(?!\*)|(?<![a-zA-Z0-9_])___(?!_))(?![\.,:;]?\s)',
-        '***' => '(?<![\s*])\*\*\*(?!\*)',
-        '___' => '(?<![\s_])___(?![a-zA-Z0-9_])',
-    );
+	/**
+	 * Redefining emphasis markers so that emphasis by underscore does not
+	 * work in the middle of a word.
+	 * @var array
+	 */
+	protected array $em_relist = array(
+		''  => '(?:(?<!\*)\*(?!\*)|(?<![a-zA-Z0-9_])_(?!_))(?![\.,:;]?\s)',
+		'*' => '(?<![\s*])\*(?!\*)',
+		'_' => '(?<![\s_])_(?![a-zA-Z0-9_])',
+	);
+	protected array $strong_relist = array(
+		''   => '(?:(?<!\*)\*\*(?!\*)|(?<![a-zA-Z0-9_])__(?!_))(?![\.,:;]?\s)',
+		'**' => '(?<![\s*])\*\*(?!\*)',
+		'__' => '(?<![\s_])__(?![a-zA-Z0-9_])',
+	);
+	protected array $em_strong_relist = array(
+		''    => '(?:(?<!\*)\*\*\*(?!\*)|(?<![a-zA-Z0-9_])___(?!_))(?![\.,:;]?\s)',
+		'***' => '(?<![\s*])\*\*\*(?!\*)',
+		'___' => '(?<![\s_])___(?![a-zA-Z0-9_])',
+	);
 
-    protected array $ul_relist = array(
-        '' => '{((?:(?<!_)__(?!_)|(?<![a-zA-Z0-9_])__(?!_))(?![\.,:;]?\s)|(?:(?<!_)_(?!_)|(?<![a-zA-Z0-9_])_(?!_))(?![\.,:;]?\s))}',
-        '_' => '{((?<![\s_])_(?!_))}',
-        '__' => '{((?<![\s_])__(?!_))}',
-    );
     protected array $del_relist = array(
         '' => '{((?:(?<!~)~~(?!~)|(?<![a-zA-Z0-9_])~~(?!~))(?![\.,:;]?\s)|(?:(?<!~)~(?!~)|(?<![a-zA-Z0-9_])~(?!~))(?![\.,:;]?\s))}',
         '~' => '{((?<![\s~])~(?!~))}',
@@ -1681,7 +1659,6 @@ class MarkdownEnginesis extends \Michelf\Markdown
         '++' => '{((?<![\s\+])\+\+(?!\+))}',
     );
 
-    protected $in_underline_processing = false;
     protected $in_ins_processing = false;
     protected $in_del_processing = false;
     protected $in_font_processing = false;
@@ -1692,8 +1669,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  boolean $wrap_in_p Whether paragraphs should be wrapped in <p> tags
      * @return string       HTML output
      */
-    protected function formParagraphs($text, $wrap_in_p = true)
-    {
+    protected function formParagraphs($text, $wrap_in_p = true) {
         // Strip leading and trailing lines:
         $text = preg_replace('/\A\n+|\n+\z/', '', $text);
 
@@ -1729,27 +1705,26 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function stripFootnotes($text)
-    {
+    protected function stripFootnotes($text) {
         $less_than_tab = $this->tab_width - 1;
 
         // Link defs are in the form: [^id]: url "optional title"
         $text = preg_replace_callback(
             '{
-            ^[ ]{0,' . $less_than_tab . '}\[\^(.+?)\][ ]?:	# note_id = $1
-              [ ]*
-              \n?					# maybe *one* newline
-            (						# text = $2 (no blank lines allowed)
-                (?:
-                    .+				# actual text
-                |
-                    \n				# newlines but
-                    (?!\[.+?\][ ]?:\s)# negative lookahead for footnote or link definition marker.
-                    (?!\n+[ ]{0,3}\S)# ensure line is not blank and followed
-                                    # by non-indented content
-                )*
-            )
-            }xm',
+			^[ ]{0,' . $less_than_tab . '}\[\^(.+?)\][ ]?:	# note_id = $1
+			  [ ]*
+			  \n?					# maybe *one* newline
+			(						# text = $2 (no blank lines allowed)
+				(?:
+					.+				# actual text
+				|
+					\n				# newlines but
+					(?!\[.+?\][ ]?:\s)# negative lookahead for footnote or link definition marker.
+					(?!\n+[ ]{0,3}\S)# ensure line is not blank and followed
+									# by non-indented content
+				)*
+			)
+			}xm',
             array($this, '_stripFootnotes_callback'),
             $text
         );
@@ -1761,8 +1736,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _stripFootnotes_callback($matches)
-    {
+    protected function _stripFootnotes_callback($matches) {
         $note_id = $this->fn_id_prefix . $matches[1];
         $this->footnotes[$note_id] = $this->outdent($matches[2]);
         return ''; // String that will replace the block
@@ -1774,8 +1748,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doFootnotes($text)
-    {
+    protected function doFootnotes($text) {
         if (!$this->in_anchor) {
             $text = preg_replace('{\[\^(.+?)\]}', "F\x1Afn:\\1\x1A:", $text);
         }
@@ -1787,74 +1760,104 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function appendFootnotes($text)
-    {
+    protected function appendFootnotes($text) {
         $text = preg_replace_callback(
             '{F\x1Afn:(.*?)\x1A:}',
             array($this, '_appendFootnotes_callback'),
             $text
         );
 
-        if (!empty($this->footnotes_ordered)) {
-            $text .= "\n\n";
-            $text .= "<div class=\"footnotes\">\n";
-            $text .= "<hr" . $this->empty_element_suffix . "\n";
-            $text .= "<ol>\n\n";
-
-            $attr = "";
-            if ($this->fn_backlink_class != "") {
-                $class = $this->fn_backlink_class;
-                $class = $this->encodeAttribute($class);
-                $attr .= " class=\"$class\"";
+        if (! empty($this->footnotes_ordered)) {
+            $this->_doFootnotes();
+            if (! $this->omit_footnotes) {
+                $text .= "\n\n";
+                $text .= "<div class=\"footnotes\" role=\"doc-endnotes\">\n";
+                $text .= "<hr" . $this->empty_element_suffix . "\n";
+                $text .= $this->footnotes_assembled;
+                $text .= "</div>";
             }
-            if ($this->fn_backlink_title != "") {
-                $title = $this->fn_backlink_title;
-                $title = $this->encodeAttribute($title);
-                $attr .= " title=\"$title\"";
-            }
-            $backlink_text = $this->fn_backlink_html;
-            $num = 0;
+        }
+        return $text;
+    }
 
-            while (!empty($this->footnotes_ordered)) {
-                $footnote = reset($this->footnotes_ordered);
-                $note_id = key($this->footnotes_ordered);
-                unset($this->footnotes_ordered[$note_id]);
-                $ref_count = $this->footnotes_ref_count[$note_id];
-                unset($this->footnotes_ref_count[$note_id]);
-                unset($this->footnotes[$note_id]);
+    /**
+     * Generates the HTML for footnotes.  Called by appendFootnotes, even if
+     * footnotes are not being appended.
+     * @return void
+     */
+    protected function _doFootnotes() {
+        $attr = array();
+        if ($this->fn_backlink_class !== "") {
+            $class = $this->fn_backlink_class;
+            $class = $this->encodeAttribute($class);
+            $attr['class'] = " class=\"$class\"";
+        }
+        $attr['role'] = " role=\"doc-backlink\"";
+        $num = 0;
 
-                $footnote .= "\n"; // Need to append newline before parsing.
-                $footnote = $this->runBlockGamut("$footnote\n");
-                $footnote = preg_replace_callback(
-                    '{F\x1Afn:(.*?)\x1A:}',
-                    array($this, '_appendFootnotes_callback'),
-                    $footnote
-                );
+        $text = "<ol>\n\n";
+        while (!empty($this->footnotes_ordered)) {
+            $footnote = reset($this->footnotes_ordered);
+            $note_id = key($this->footnotes_ordered);
+            unset($this->footnotes_ordered[$note_id]);
+            $ref_count = $this->footnotes_ref_count[$note_id];
+            unset($this->footnotes_ref_count[$note_id]);
+            unset($this->footnotes[$note_id]);
 
-                $attr = str_replace("%%", ++$num, $attr);
-                $note_id = $this->encodeAttribute($note_id);
+            $footnote .= "\n"; // Need to append newline before parsing.
+            $footnote = $this->runBlockGamut("$footnote\n");
+            $footnote = preg_replace_callback(
+                '{F\x1Afn:(.*?)\x1A:}',
+                array($this, '_appendFootnotes_callback'),
+                $footnote
+            );
 
-                // Prepare backlink, multiple backlinks if multiple references
-                $backlink = "<a href=\"#fnref:$note_id\"$attr>$backlink_text</a>";
-                for ($ref_num = 2; $ref_num <= $ref_count; ++$ref_num) {
-                    $backlink .= " <a href=\"#fnref$ref_num:$note_id\"$attr>$backlink_text</a>";
+            $num++;
+            $note_id = $this->encodeAttribute($note_id);
+
+            // Prepare backlink, multiple backlinks if multiple references
+            // Do not create empty backlinks if the html is blank
+            $backlink = "";
+            if (!empty($this->fn_backlink_html)) {
+                for ($ref_num = 1; $ref_num <= $ref_count; ++$ref_num) {
+                    if (!empty($this->fn_backlink_title)) {
+                        $attr['title'] = ' title="' . $this->encodeAttribute($this->fn_backlink_title) . '"';
+                    }
+                    if (!empty($this->fn_backlink_label)) {
+                        $attr['label'] = ' aria-label="' . $this->encodeAttribute($this->fn_backlink_label) . '"';
+                    }
+                    $parsed_attr = $this->parseFootnotePlaceholders(
+                        implode('', $attr),
+                        $num,
+                        $ref_num
+                    );
+                    $backlink_text = $this->parseFootnotePlaceholders(
+                        $this->fn_backlink_html,
+                        $num,
+                        $ref_num
+                    );
+                    $ref_count_mark = $ref_num > 1 ? $ref_num : '';
+                    $backlink .= " <a href=\"#fnref$ref_count_mark:$note_id\"$parsed_attr>$backlink_text</a>";
                 }
-                // Add backlink to last paragraph; create new paragraph if needed.
+                $backlink = trim($backlink);
+            }
+
+            // Add backlink to last paragraph; create new paragraph if needed.
+            if (!empty($backlink)) {
                 if (preg_match('{</p>$}', $footnote)) {
                     $footnote = substr($footnote, 0, -4) . "&#160;$backlink</p>";
                 } else {
                     $footnote .= "\n\n<p>$backlink</p>";
                 }
-
-                $text .= "<li id=\"fn:$note_id\">\n";
-                $text .= $footnote . "\n";
-                $text .= "</li>\n\n";
             }
 
-            $text .= "</ol>\n";
-            $text .= "</div>";
+            $text .= "<li id=\"fn:$note_id\" role=\"doc-endnote\">\n";
+            $text .= $footnote . "\n";
+            $text .= "</li>\n\n";
         }
-        return $text;
+        $text .= "</ol>\n";
+
+        $this->footnotes_assembled = $text;
     }
 
     /**
@@ -1862,8 +1865,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _appendFootnotes_callback($matches)
-    {
+    protected function _appendFootnotes_callback($matches) {
         $node_id = $this->fn_id_prefix . $matches[1];
 
         // Create footnote marker only if it has a corresponding footnote *and*
@@ -1882,16 +1884,17 @@ class MarkdownEnginesis extends \Michelf\Markdown
             }
 
             $attr = "";
-            if ($this->fn_link_class != "") {
+            if ($this->fn_link_class !== "") {
                 $class = $this->fn_link_class;
                 $class = $this->encodeAttribute($class);
                 $attr .= " class=\"$class\"";
             }
-            if ($this->fn_link_title != "") {
+            if ($this->fn_link_title !== "") {
                 $title = $this->fn_link_title;
                 $title = $this->encodeAttribute($title);
                 $attr .= " title=\"$title\"";
             }
+            $attr .= " role=\"doc-noteref\"";
 
             $attr = str_replace("%%", $num, $attr);
             $node_id = $this->encodeAttribute($node_id);
@@ -1905,6 +1908,22 @@ class MarkdownEnginesis extends \Michelf\Markdown
         return "[^" . $matches[1] . "]";
     }
 
+    /**
+     * Build footnote label by evaluating any placeholders.
+     * - ^^  footnote number
+     * - %%  footnote reference number (Nth reference to footnote number)
+     * @param  string $label
+     * @param  int    $footnote_number
+     * @param  int    $reference_number
+     * @return string
+     */
+    protected function parseFootnotePlaceholders($label, $footnote_number, $reference_number) {
+        return str_replace(
+            array('^^', '%%'),
+            array($footnote_number, $reference_number),
+            $label
+        );
+    }
 
     /**
      * Abbreviations - strips abbreviations from text, stores titles in hash
@@ -1912,16 +1931,15 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function stripAbbreviations($text)
-    {
+    protected function stripAbbreviations($text) {
         $less_than_tab = $this->tab_width - 1;
 
         // Link defs are in the form: [id]*: url "optional title"
         $text = preg_replace_callback(
             '{
-            ^[ ]{0,' . $less_than_tab . '}\*\[(.+?)\][ ]?:	# abbr_id = $1
-            (.*)					# text = $2 (no blank lines allowed)
-            }xm',
+			^[ ]{0,' . $less_than_tab . '}\*\[(.+?)\][ ]?:	# abbr_id = $1
+			(.*)					# text = $2 (no blank lines allowed)
+			}xm',
             array($this, '_stripAbbreviations_callback'),
             $text
         );
@@ -1933,8 +1951,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _stripAbbreviations_callback($matches)
-    {
+    protected function _stripAbbreviations_callback($matches) {
         $abbr_word = $matches[1];
         $abbr_desc = $matches[2];
         if ($this->abbr_word_re) {
@@ -1950,8 +1967,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  string $text
      * @return string
      */
-    protected function doAbbreviations($text)
-    {
+    protected function doAbbreviations($text) {
         if ($this->abbr_word_re) {
             // cannot use the /x modifier because abbr_word_re may
             // contain significant spaces:
@@ -1973,108 +1989,16 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doAbbreviations_callback($matches)
-    {
+    protected function _doAbbreviations_callback($matches) {
         $abbr = $matches[0];
         if (isset($this->abbr_desciptions[$abbr])) {
             $desc = $this->abbr_desciptions[$abbr];
             if (empty($desc)) {
                 return $this->hashPart("<abbr>$abbr</abbr>");
-            } else {
-                $desc = $this->encodeAttribute($desc);
-                return $this->hashPart("<abbr title=\"$desc\">$abbr</abbr>");
             }
-        } else {
-            return $matches[0];
+            $desc = $this->encodeAttribute($desc);
+            return $this->hashPart("<abbr title=\"$desc\">$abbr</abbr>");
         }
-    }
-
-    /**
-     * Find _text_ or __text__ and convert to <u>
-     * @param $text
-     * @return mixed
-     */
-    protected function doUnderline($text)
-    {
-        if ($this->in_underline_processing) {
-            return $text; // avoid reentry
-        }
-        $this->in_underline_processing = true;
-        $token_stack = array('');
-        $text_stack = array('');
-        $ul = '';
-
-        while (1) {
-            // Get regular expression for searching underline tokens in current context.
-            // Each loop iteration search for the next ul token then pass to handleSpanToken.
-            $parts = preg_split($this->ul_relist[$ul], $text, 2, PREG_SPLIT_DELIM_CAPTURE);
-            //            echo("<p>doUnderline '$ul' looking at <pre><code>" . htmlspecialchars($this->ul_relist[$ul]) . "</code></pre></p>");
-            //            var_dump($parts);
-            $text_stack[0] .= $parts[0];
-            $token = &$parts[1];
-            $text = &$parts[2];
-
-            if (empty($token)) {
-                // Reached end of text span: empty stack without emitting any more underline.
-                while ($token_stack[0]) {
-                    $text_stack[1] .= array_shift($token_stack);
-                    $text_stack[0] .= array_shift($text_stack);
-                }
-                break;
-            }
-
-            $token_len = strlen($token);
-            if ($token_len == 2) {
-                if ($ul) {
-                    // Unwind any dangling underline marker:
-                    if (strlen($token_stack[0]) == 1) {
-                        $text_stack[1] .= array_shift($token_stack);
-                        $text_stack[0] .= array_shift($text_stack);
-                    }
-                    // Closing underline marker:
-                    array_shift($token_stack);
-                    $span = array_shift($text_stack);
-                    $span = $this->runSpanGamut($span);
-                    $span = "<u>$span</u>";
-                    $text_stack[0] .= $this->hashPart($span);
-                    $ul = '';
-                } else {
-                    array_unshift($token_stack, $token);
-                    array_unshift($text_stack, '');
-                    $ul = $token;
-                }
-            } else {
-                // Here $token_len == 1
-                if ($ul) {
-                    if (strlen($token_stack[0]) == 1) {
-                        // Closing underline marker:
-                        array_shift($token_stack);
-                        $span = array_shift($text_stack);
-                        $span = $this->runSpanGamut($span);
-                        $span = "<u>$span</u>";
-                        $text_stack[0] .= $this->hashPart($span);
-                        $ul = '';
-                    } else {
-                        $text_stack[0] .= $token;
-                    }
-                } else {
-                    array_unshift($token_stack, $token);
-                    array_unshift($text_stack, '');
-                    $ul = $token;
-                }
-            }
-        }
-        $this->in_underline_processing = false;
-        return $text_stack[0];
-    }
-
-    /**
-     * Callback for processing underline
-     * @param  array $matches
-     * @return string
-     */
-    protected function _doUnderline_callback($matches)
-    {
         return $matches[0];
     }
 
@@ -2083,8 +2007,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param $text
      * @return mixed
      */
-    protected function doIns($text)
-    {
+    protected function doIns($text) {
         if ($this->in_ins_processing) {
             return $text; // avoid reentry
         }
@@ -2161,8 +2084,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param $text
      * @return mixed
      */
-    protected function doDel($text)
-    {
+    protected function doDel($text) {
         if ($this->in_del_processing) {
             return $text; // avoid reentry
         }
@@ -2239,8 +2161,7 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doIns_callback($matches)
-    {
+    protected function _doIns_callback($matches) {
         return $matches[0];
     }
 
@@ -2249,18 +2170,21 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doDel_callback($matches)
-    {
+    protected function _doDel_callback($matches) {
         return $matches[0];
     }
 
     /**
-     * Find #object-id and convert into <a href=""> tag with object summary tool-tip
+     * Find ^[object-id] and convert into <a href=""> tag with object summary tool-tip
      * @param $text
      * @return mixed
      */
-    protected function doObjectLinks($text)
-    {
+    protected function doObjectLinks($text) {
+        $text = preg_replace_callback(
+            '(\^\[.+\])',
+            array($this, '_doUserMentions_callback'),
+            $text
+        );
         return $text;
     }
 
@@ -2269,18 +2193,23 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doObjectLinks_callback($matches)
-    {
-        return $matches[0];
+    protected function _doObjectLinks_callback($matches) {
+        $userURL = '/item/' . $matches[0];
+        return '<a href="' . $userURL . '"' . $matches[0] . '</a>';
     }
 
     /**
-     * Find @user-name or @{user name} and convert into <a href=""> tag with user summary tool-tip
+     * Find @user-name or @[user name] and convert into <a href=""> tag with user summary tool-tip
      * @param $text
      * @return mixed
      */
-    protected function doUserMentions($text)
-    {
+    protected function doUserMentions($text) {
+        $text = preg_replace_callback(
+            '(@\[.+\])',
+            array($this, '_doUserMentions_callback'),
+            $text
+        );
+
         return $text;
     }
 
@@ -2289,8 +2218,8 @@ class MarkdownEnginesis extends \Michelf\Markdown
      * @param  array $matches
      * @return string
      */
-    protected function _doUserMentions_callback($matches)
-    {
-        return $matches[0];
+    protected function _doUserMentions_callback($matches) {
+        $userURL = '/profile/' . $matches[0];
+        return '<a href="' . $userURL . '"' . $matches[0] . '</a>';
     }
 }

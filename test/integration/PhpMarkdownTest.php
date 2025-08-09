@@ -2,7 +2,7 @@
 
 use PHPUnit\Framework\TestCase;
 use Michelf\Markdown;
-use Michelf\MarkdownExtra;
+use Michelf\MarkdownEnginesis;
 
 class PhpMarkdownTest extends TestCase
 {

@@ -4,7 +4,7 @@ class MarkdownExtraTest extends \PHPUnit\Framework\TestCase
 {
 	public function testSetupOfPredefinedAttributes()
 	{
-		$obj = new \Michelf\MarkdownExtra();
+		$obj = new \Michelf\MarkdownEnginesis();
 
 		// Allows custom expansions of arreviations to their full version with the abbr tag
 		$obj->predef_abbr = array(
@@ -20,7 +20,7 @@ class MarkdownExtraTest extends \PHPUnit\Framework\TestCase
 
 	public function testSetupOfMultiplePredefinedAttributes()
 	{
-		$obj = new \Michelf\MarkdownExtra();
+		$obj = new \Michelf\MarkdownEnginesis();
 
 		// Allows custom expansions of arreviations to their full version with the abbr tag
 		$obj->predef_abbr = array(
@@ -38,7 +38,7 @@ class MarkdownExtraTest extends \PHPUnit\Framework\TestCase
 
 	public function testTransformWithNoMarkup()
 	{
-		$obj = new \Michelf\MarkdownExtra();
+		$obj = new \Michelf\MarkdownEnginesis();
 		$obj->no_markup = true;
 
 		$result = $obj->transform('This is a <strong class="custom">no markup</strong> test.');
